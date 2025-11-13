@@ -1,0 +1,103 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_DATABASE_URL")
+}
+
+model User {
+  id        String   @id // Clerk user ID
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  friends  Friend[]
+  sessions Session[]
+}
+
+model Friend {
+  id                  Int                  @id @default(autoincrement())
+  userId              String
+  name                String
+  email               String?
+  isSelf              Boolean              @default(false) // True if this is the user's own entry
+  createdAt           DateTime             @default(now())
+
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessionParticipants SessionParticipant[]
+  itemSplits          ItemSplit[]
+
+  @@index([userId])
+}
+
+model Session {
+  id           Int                  @id @default(autoincrement())
+  userId       String
+  payerName    String
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  participants SessionParticipant[]
+  receipts     Receipt[]
+
+  @@index([userId])
+}
+
+model SessionParticipant {
+  id        Int     @id @default(autoincrement())
+  sessionId Int
+  friendId  Int
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  friend    Friend  @relation(fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, friendId])
+}
+
+model Receipt {
+  id            Int       @id @default(autoincrement())
+  sessionId     Int
+  imageUrl      String
+  parsedData    String?   // JSON string
+  storeName     String?
+  receiptDate   DateTime?
+  paymentMethod String?
+  createdAt     DateTime  @default(now())
+  session       Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  items         Item[]
+}
+
+model Item {
+  id        Int         @id @default(autoincrement())
+  receiptId Int
+  name      String
+  price     Float
+  receipt   Receipt     @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  splits    ItemSplit[]
+}
+
+enum SplitType {
+  EQUAL
+  SHARE
+  ABSOLUTE
+}
+
+model ItemSplit {
+  id             Int       @id @default(autoincrement())
+  itemId         Int
+  friendId       Int
+  splitType      SplitType @default(EQUAL)
+  shareAmount    Float?    // Used when splitType is SHARE (e.g., 2 shares, 1 share)
+  absoluteAmount Float?    // Used when splitType is ABSOLUTE (e.g., $10, $5)
+  item           Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  friend         Friend    @relation(fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@unique([itemId, friendId])
+}
